@@ -81,6 +81,5 @@ releaseInfo:
   releaseNotesFile: release-notes.md
 protocols:
   - name: Fugacity
-    schemes: ['fugacity']
-  - name: Fugacity Auth
-    schemes: ['workos-auth']
+    schemes: ['fugacity-app']
+
