@@ -564,7 +564,7 @@ const getAppFolderName = () => {
           ? 'win32'
           : 'unknown')
   return getAppFolderNameFromMetadata({
-    packageName: window.electron?.packageJson.name ?? 'zoo-modeling-app',
+    packageName: window.electron?.packageJson.name ?? 'fugacity',
     platform,
     isStaging: IS_STAGING,
     isStagingOrDebug: IS_STAGING_OR_DEBUG,

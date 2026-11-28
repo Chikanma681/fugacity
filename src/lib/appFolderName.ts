@@ -11,7 +11,7 @@ export const getAppFolderName = ({
   platform,
   isStaging,
   isStagingOrDebug,
-  appIdBase = 'dev.zoo.modeling-app',
+  appIdBase = 'com.fugacity.app',
 }: AppFolderNameOptions) => {
   const appId = isStaging
     ? `${appIdBase}-staging`
