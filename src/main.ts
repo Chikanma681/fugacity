@@ -81,7 +81,7 @@ process.env.VITE_FUGACITY_FEEDBACK_WEBHOOK_URL ??=
   viteEnv.VITE_FUGACITY_FEEDBACK_WEBHOOK_URL
 process.env.VITE_WORKOS_CLIENT_ID ??= viteEnv.VITE_WORKOS_CLIENT_ID
 
-const WORKOS_REDIRECT_URI = 'workos-auth://www.fugacity.app'
+const WORKOS_REDIRECT_URI = 'fugacity-app://callback'
 const isWorkOSCallback = (url?: string) =>
   url?.startsWith(WORKOS_REDIRECT_URI) ?? false
 
