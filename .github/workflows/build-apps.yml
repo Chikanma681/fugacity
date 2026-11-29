@@ -56,8 +56,25 @@ jobs:
           name: wasm
           path: rust/kcl-wasm-lib/pkg/kcl_wasm_lib*
 
+  build-flowsheet-db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: flowsheetDb/go.mod
+          cache-dependency-path: flowsheetDb/go.sum
+
+      - run: make build-flowsheet-db
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flowsheet-db
+          path: flowsheetDb/bin
+
   build-apps:
-    needs: [create-release, build-wasm]
+    needs: [create-release, build-wasm, build-flowsheet-db]
     if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
@@ -77,6 +94,15 @@ jobs:
       - name: Copy wasm into public
         shell: bash
         run: cp rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm public
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: flowsheet-db
+          path: flowsheetDb/bin
+
+      - name: Make flowsheet-db executable
+        shell: bash
+        run: chmod +x flowsheetDb/bin/*/*
 
       - uses: actions/setup-node@v6
         with:
