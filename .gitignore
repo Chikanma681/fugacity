@@ -81,6 +81,7 @@ out/
 /workers/DWSIMWorker/bin/
 /workers/DWSIMWorker/publish/
 /flowsheetDb/bin/
+/thermo/bin/
 /workers/DWSIMWorker/obj/
 
 # python

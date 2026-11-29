@@ -84,6 +84,13 @@ build-flowsheet-db: ## Build flowsheetDb binaries for every release target
 	cd flowsheetDb && GOOS=windows GOARCH=amd64 go build -o bin/win-x64/flowsheet-db.exe .
 	cd flowsheetDb && GOOS=windows GOARCH=arm64 go build -o bin/win-arm64/flowsheet-db.exe .
 
+.PHONY: build-thermo-api
+build-thermo-api: ## Build thermo-api binaries for every release target
+	GOOS=darwin GOARCH=arm64 go build -o thermo/bin/mac-arm64/thermo-api ./thermo/cmd/thermo-api
+	GOOS=darwin GOARCH=amd64 go build -o thermo/bin/mac-x64/thermo-api ./thermo/cmd/thermo-api
+	GOOS=windows GOARCH=amd64 go build -o thermo/bin/win-x64/thermo-api.exe ./thermo/cmd/thermo-api
+	GOOS=windows GOARCH=arm64 go build -o thermo/bin/win-arm64/thermo-api.exe ./thermo/cmd/thermo-api
+
 .PHONY: build-dwsim-worker
 build-dwsim-worker: ## Build self-contained DWSIMWorker for every release target
 	rm -rf workers/DWSIMWorker/publish
@@ -199,7 +206,7 @@ clean: ## Delete all artifacts
 ifdef POWERSHELL
 	git clean --force -d -x --exclude=.env* --exclude=**/*.env
 else
-	rm -rf .vite/ build/ out/ flowsheetDb/bin/ workers/DWSIMWorker/publish/
+	rm -rf .vite/ build/ out/ flowsheetDb/bin/ thermo/bin/ workers/DWSIMWorker/publish/
 	rm -rf trace.zip playwright-report/ test-results/ e2e/playwright/temp*.png
 	rm -rf public/kcl_wasm_lib_bg.wasm
 	rm -rf rust/*/bindings/ rust/*/pkg/ rust/target/

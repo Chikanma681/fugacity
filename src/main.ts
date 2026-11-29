@@ -49,6 +49,8 @@ import {
 let mainWindow: BrowserWindow | null = null
 let isInstallingUpdate = false
 const thermoAPIRoot = app.isPackaged ? process.resourcesPath : process.cwd()
+const executableName = (name: string) =>
+  process.platform === 'win32' ? `${name}.exe` : name
 const databaseConnections = new Map<number, Map<string, FlowsheetStore>>()
 /** All Electron windows will share this WASM module */
 const initPromise = initialiseWasmNode()
@@ -464,10 +466,7 @@ const initializeFlowsheetDatabase = async (
   const flowsheetDbRoot = path.join(thermoAPIRoot, 'flowsheetDb')
   const flowsheetDbMigrations = path.join(flowsheetDbRoot, 'migrations')
   const executable = app.isPackaged
-    ? path.join(
-        flowsheetDbRoot,
-        process.platform === 'win32' ? 'flowsheet-db.exe' : 'flowsheet-db'
-      )
+    ? path.join(flowsheetDbRoot, executableName('flowsheet-db'))
     : 'go'
   const args = app.isPackaged
     ? ['-path', dbPath, '-migrations', flowsheetDbMigrations]
@@ -562,7 +561,14 @@ function getFlowsheetStore(ownerId: number, connectionId: string) {
 
 // Thermodynamics and update helpers.
 const invokeThermoCommand = async (command: string, payload?: unknown) => {
-  const thermoExecutable = process.env.FUGACITY_THERMO_API
+  const packagedThermoAPI = path.join(
+    thermoAPIRoot,
+    'thermo',
+    executableName('thermo-api')
+  )
+  const thermoExecutable =
+    process.env.FUGACITY_THERMO_API ||
+    (app.isPackaged ? packagedThermoAPI : undefined)
   const executable = thermoExecutable || 'go'
   const args = thermoExecutable
     ? [command]
@@ -571,7 +577,7 @@ const invokeThermoCommand = async (command: string, payload?: unknown) => {
     thermoAPIRoot,
     'workers',
     'DWSIMWorker',
-    'DWSIMWorker'
+    executableName('DWSIMWorker')
   )
   const dwsimWorker =
     process.env.FUGACITY_DWSIM_WORKER ||

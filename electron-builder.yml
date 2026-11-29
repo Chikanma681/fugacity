@@ -87,6 +87,8 @@ extraResources:
     to: flowsheetDb
   - from: flowsheetDb/migrations
     to: flowsheetDb/migrations
+  - from: thermo/bin/${os}-${arch}
+    to: thermo
   - from: workers/DWSIMWorker/publish/${os}-${arch}
     to: workers/DWSIMWorker
 
