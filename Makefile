@@ -84,6 +84,14 @@ build-flowsheet-db: ## Build flowsheetDb binaries for every release target
 	cd flowsheetDb && GOOS=windows GOARCH=amd64 go build -o bin/win-x64/flowsheet-db.exe .
 	cd flowsheetDb && GOOS=windows GOARCH=arm64 go build -o bin/win-arm64/flowsheet-db.exe .
 
+.PHONY: build-dwsim-worker
+build-dwsim-worker: ## Build self-contained DWSIMWorker for every release target
+	rm -rf workers/DWSIMWorker/publish
+	cd workers/DWSIMWorker && dotnet publish -c Release -r osx-arm64 -p:CoolPropRid=osx-arm64 -p:ReaktoroRid=osx-arm64 --self-contained -p:DebugType=none -o publish/mac-arm64
+	cd workers/DWSIMWorker && dotnet publish -c Release -r osx-x64 -p:CoolPropRid=osx-x64 -p:ReaktoroRid=osx-x64 --self-contained -p:DebugType=none -o publish/mac-x64
+	cd workers/DWSIMWorker && dotnet publish -c Release -r win-x64 -p:CoolPropRid=win-x64 -p:ReaktoroRid=win-x64 --self-contained -p:DebugType=none -o publish/win-x64
+	cd workers/DWSIMWorker && dotnet publish -c Release -r win-arm64 -p:CoolPropRid=win-arm64 -p:ReaktoroRid=win-arm64 --self-contained -p:DebugType=none -o publish/win-arm64
+
 ###############################################################################
 # CHECK
 
@@ -191,7 +199,7 @@ clean: ## Delete all artifacts
 ifdef POWERSHELL
 	git clean --force -d -x --exclude=.env* --exclude=**/*.env
 else
-	rm -rf .vite/ build/ out/ flowsheetDb/bin/
+	rm -rf .vite/ build/ out/ flowsheetDb/bin/ workers/DWSIMWorker/publish/
 	rm -rf trace.zip playwright-report/ test-results/ e2e/playwright/temp*.png
 	rm -rf public/kcl_wasm_lib_bg.wasm
 	rm -rf rust/*/bindings/ rust/*/pkg/ rust/target/

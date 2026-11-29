@@ -79,6 +79,7 @@ out/
 /workers/DWSIMWorkerMono/heater-output/
 /workers/DWSIMWorkerMono/separator-output/
 /workers/DWSIMWorker/bin/
+/workers/DWSIMWorker/publish/
 /flowsheetDb/bin/
 /workers/DWSIMWorker/obj/
 
