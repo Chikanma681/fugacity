@@ -82,4 +82,9 @@ releaseInfo:
 protocols:
   - name: Fugacity
     schemes: ['fugacity-app']
+extraResources:
+  - from: flowsheetDb/bin/${os}-${arch}
+    to: flowsheetDb
+  - from: flowsheetDb/migrations
+    to: flowsheetDb/migrations
 

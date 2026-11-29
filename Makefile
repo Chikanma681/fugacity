@@ -77,6 +77,13 @@ endif
 .vite/build/main.js: $(REACT_SOURCES) $(TYPESCRIPT_SOURCES) $(VITE_SOURCES) $(E2E_SOURCES)
 	npm run tronb:vite:dev
 
+.PHONY: build-flowsheet-db
+build-flowsheet-db: ## Build flowsheetDb binaries for every release target
+	cd flowsheetDb && GOOS=darwin GOARCH=arm64 go build -o bin/mac-arm64/flowsheet-db .
+	cd flowsheetDb && GOOS=darwin GOARCH=amd64 go build -o bin/mac-x64/flowsheet-db .
+	cd flowsheetDb && GOOS=windows GOARCH=amd64 go build -o bin/win-x64/flowsheet-db.exe .
+	cd flowsheetDb && GOOS=windows GOARCH=arm64 go build -o bin/win-arm64/flowsheet-db.exe .
+
 ###############################################################################
 # CHECK
 
@@ -184,7 +191,7 @@ clean: ## Delete all artifacts
 ifdef POWERSHELL
 	git clean --force -d -x --exclude=.env* --exclude=**/*.env
 else
-	rm -rf .vite/ build/ out/
+	rm -rf .vite/ build/ out/ flowsheetDb/bin/
 	rm -rf trace.zip playwright-report/ test-results/ e2e/playwright/temp*.png
 	rm -rf public/kcl_wasm_lib_bg.wasm
 	rm -rf rust/*/bindings/ rust/*/pkg/ rust/target/
