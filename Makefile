@@ -101,6 +101,11 @@ build-dwsim-worker: ## Build self-contained DWSIMWorker for every release target
 
 ###############################################################################
 # CHECK
+.PHONY: build-workers
+build-workers:
+	make build-flowsheet-db
+	make build-thermo-api
+	make build-dwsim-worker
 
 .PHONY: check
 check: format lint
