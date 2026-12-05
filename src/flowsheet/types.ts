@@ -1,3 +1,5 @@
+import type { ThermoSelection } from '@src/lib/thermo'
+
 export type UnitType =
   | 'MaterialStream'
   | 'EnergyStream'
@@ -80,4 +82,5 @@ export type FlowsheetState = {
   viewport: Viewport
   nodes: FlowNode[]
   edges: FlowEdge[]
+  thermo: ThermoSelection
 }

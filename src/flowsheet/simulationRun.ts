@@ -3,11 +3,7 @@ import { toast } from 'react-hot-toast'
 
 import { toSolveFlowsheetRequest } from '@src/flowsheet/solveRequest'
 import type { FlowsheetState } from '@src/flowsheet/types'
-import {
-  type SolveFlowsheetResult,
-  type ThermoSelection,
-  solveFlowsheet,
-} from '@src/lib/thermo'
+import { type SolveFlowsheetResult, solveFlowsheet } from '@src/lib/thermo'
 
 export type SimulationRun =
   | { status: 'idle' }
@@ -67,17 +63,18 @@ function finish(result: SolveFlowsheetResult, revision: number) {
   }
 }
 
-export async function runSimulation(selection: ThermoSelection) {
+export async function runSimulation() {
   if (simulationRun.value.status === 'running') {
     return
   }
   if (!readFlowsheet) {
     return fail('No flowsheet is open.')
   }
-  if (selection.compoundIds.length === 0) {
+  const flowsheet = readFlowsheet()
+  if (flowsheet.thermo.compoundIds.length === 0) {
     return fail('Select compounds before running the simulation.')
   }
-  const request = toSolveFlowsheetRequest(readFlowsheet(), selection)
+  const request = toSolveFlowsheetRequest(flowsheet)
   if (request instanceof Error) {
     return fail(request)
   }

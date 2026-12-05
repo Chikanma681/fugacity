@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { SettingsDialog } from '@src/components/Settings/SettingsDialog'
-import { useSimulation } from '@src/components/SimulationProvider'
 import { FlowsheetNodePanels } from '@src/flowsheet/FlowsheetNodePanels'
 import type { FlowEdge, FlowNode, FlowNodeChanges } from '@src/flowsheet/types'
 
 export function FlowsheetNodeDialog({
   node,
   edges,
+  compoundIds,
   open,
   onClose,
   onSave,
@@ -15,12 +15,12 @@ export function FlowsheetNodeDialog({
 }: {
   node: FlowNode
   edges: FlowEdge[]
+  compoundIds: string[]
   open: boolean
   onClose: () => void
   onSave: (changes: FlowNodeChanges) => Promise<void>
   canSave: boolean
 }) {
-  const { simulationState } = useSimulation()
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const activeRef = useRef(open)
@@ -64,7 +64,7 @@ export function FlowsheetNodeDialog({
       <FlowsheetNodePanels
         key={`${node.id}-${open}`}
         node={node}
-        selectedCompoundIds={simulationState.context.selectedCompoundIds}
+        selectedCompoundIds={compoundIds}
         edges={edges}
         onSave={save}
         onCancel={close}

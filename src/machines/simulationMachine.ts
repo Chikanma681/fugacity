@@ -1,62 +1,23 @@
-import { assign, setup } from 'xstate'
-import type { PropertyPackageId } from '@src/lib/thermo'
-
-export type SimulationPropertyPackageId = PropertyPackageId
-
-export type SimulationMachineContext = {
-  selectedCompoundIds: string[]
-  selectedPropertyPackageId: SimulationPropertyPackageId
-}
-
-export type SimulationMachineInput = SimulationMachineContext
+import { setup } from 'xstate'
 
 export const simulationMachine = setup({
   types: {
-    context: {} as SimulationMachineContext,
-    input: {} as SimulationMachineInput,
     events: {} as
       | { type: 'Open compounds dialog' }
-      | { type: 'Close compounds dialog' }
-      | { type: 'Save compounds'; compoundIds: string[] }
-      | {
-          type: 'Select property package'
-          propertyPackageId: SimulationPropertyPackageId
-        },
+      | { type: 'Close compounds dialog' },
   },
 }).createMachine({
   id: 'simulation',
   initial: 'idle',
-  context: ({ input }) => input,
   states: {
     idle: {
       on: {
         'Open compounds dialog': 'compoundsDialogOpen',
-        'Save compounds': {
-          actions: assign({
-            selectedCompoundIds: ({ event }) => event.compoundIds,
-          }),
-        },
-        'Select property package': {
-          actions: assign({
-            selectedPropertyPackageId: ({ event }) => event.propertyPackageId,
-          }),
-        },
       },
     },
     compoundsDialogOpen: {
       on: {
         'Close compounds dialog': 'idle',
-        'Save compounds': {
-          target: 'idle',
-          actions: assign({
-            selectedCompoundIds: ({ event }) => event.compoundIds,
-          }),
-        },
-        'Select property package': {
-          actions: assign({
-            selectedPropertyPackageId: ({ event }) => event.propertyPackageId,
-          }),
-        },
       },
     },
   },

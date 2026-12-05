@@ -4,6 +4,8 @@ import type Database from 'better-sqlite3'
 import { getUnitDefinition } from '@src/flowsheet/registry'
 import type { FlowNode, FlowsheetState, UnitType } from '@src/flowsheet/types'
 import { TaskQueue } from '@src/lib/store/queue'
+import { DEFAULT_THERMO_SELECTION, type ThermoSelection } from '@src/lib/thermo'
+import { isArray } from '@src/lib/utils'
 
 type NodeRow = {
   id: string
@@ -102,6 +104,26 @@ export class FlowsheetStore {
     }
   }
 
+  private readThermo(): ThermoSelection {
+    const row = this.database
+      .prepare(
+        'SELECT property_package, compounds_json FROM thermo_selections WHERE flowsheet_id = ?'
+      )
+      .get(this.flowsheetId) as
+      | { property_package: string; compounds_json: string }
+      | undefined
+    if (!row) {
+      return DEFAULT_THERMO_SELECTION
+    }
+    const compounds: unknown = JSON.parse(row.compounds_json)
+    return {
+      propertyPackageId: row.property_package,
+      compoundIds: isArray(compounds)
+        ? compounds.filter((id): id is string => typeof id === 'string')
+        : [],
+    }
+  }
+
   read(): FlowsheetState | null {
     return this.database.transaction(() => {
       const flowsheet = this.database
@@ -126,6 +148,7 @@ export class FlowsheetStore {
           : { x: 0, y: 0, scale: 1 },
         nodes: rows.map((row) => this.readNode(row)),
         edges,
+        thermo: this.readThermo(),
       }
     })()
   }
@@ -138,6 +161,17 @@ export class FlowsheetStore {
         ON CONFLICT(id) DO UPDATE SET viewport_json = excluded.viewport_json, updated_at = CURRENT_TIMESTAMP
       `)
         .run(this.flowsheetId, this.name, JSON.stringify(state.viewport))
+
+      this.database
+        .prepare(`
+        INSERT INTO thermo_selections (flowsheet_id, property_package, compounds_json) VALUES (?, ?, ?)
+        ON CONFLICT(flowsheet_id) DO UPDATE SET property_package = excluded.property_package, compounds_json = excluded.compounds_json
+      `)
+        .run(
+          this.flowsheetId,
+          state.thermo.propertyPackageId,
+          JSON.stringify(state.thermo.compoundIds)
+        )
 
       const nodeIds = new Set(state.nodes.map((node) => node.id))
       const edgeIds = new Set(state.edges.map((edge) => edge.id))

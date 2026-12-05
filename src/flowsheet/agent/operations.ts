@@ -2,6 +2,7 @@ import { getEdgePorts, parsePortReference } from '@src/flowsheet/agent/document'
 import { type InputValue, resolveInput } from '@src/flowsheet/agent/inputs'
 import { createFlowObject } from '@src/flowsheet/factory'
 import { unitRegistry } from '@src/flowsheet/registry'
+import { changeCompounds } from '@src/flowsheet/thermoSelection'
 import type {
   FlowEdge,
   FlowNode,
@@ -19,6 +20,9 @@ export type FlowsheetOperation =
   | { op: 'disconnect'; from: string; to: string }
   | { op: 'set_inputs'; tag: string; inputs: Record<string, InputValue> }
   | { op: 'clear_inputs'; tag: string; properties: string[] }
+  | { op: 'add_compounds'; compounds: string[] }
+  | { op: 'remove_compounds'; compounds: string[] }
+  | { op: 'set_property_package'; propertyPackage: string }
 
 type OperationResult = FlowsheetState | { error: string }
 
@@ -32,6 +36,9 @@ const requiredFields: Record<FlowsheetOperation['op'], string[]> = {
   disconnect: ['from', 'to'],
   set_inputs: ['tag'],
   clear_inputs: ['tag'],
+  add_compounds: [],
+  remove_compounds: [],
+  set_property_package: ['propertyPackage'],
 }
 
 function isStream(node: FlowNode) {
@@ -296,6 +303,36 @@ function clearInputs(
   })
 }
 
+function updateCompounds(
+  state: FlowsheetState,
+  compounds: string[],
+  change: 'add' | 'remove'
+): OperationResult {
+  if (
+    !isArray(compounds) ||
+    !compounds.every((id) => typeof id === 'string' && id.trim())
+  ) {
+    return { error: `${change}_compounds needs a "compounds" array of names.` }
+  }
+  return {
+    ...state,
+    thermo: changeCompounds(state.thermo, { [change]: compounds }),
+  }
+}
+
+function setPropertyPackage(
+  state: FlowsheetState,
+  propertyPackage: string
+): OperationResult {
+  if (!propertyPackage.trim()) {
+    return { error: 'The property package cannot be empty.' }
+  }
+  return {
+    ...state,
+    thermo: { ...state.thermo, propertyPackageId: propertyPackage },
+  }
+}
+
 function applyOperation(
   state: FlowsheetState,
   operation: FlowsheetOperation
@@ -329,6 +366,12 @@ function applyOperation(
       return setInputs(state, operation.tag, operation.inputs)
     case 'clear_inputs':
       return clearInputs(state, operation.tag, operation.properties)
+    case 'add_compounds':
+      return updateCompounds(state, operation.compounds, 'add')
+    case 'remove_compounds':
+      return updateCompounds(state, operation.compounds, 'remove')
+    case 'set_property_package':
+      return setPropertyPackage(state, operation.propertyPackage)
   }
 }
 

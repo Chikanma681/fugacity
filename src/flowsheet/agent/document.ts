@@ -21,6 +21,8 @@ export type FlowsheetDocumentConnection = {
 
 export type FlowsheetDocument = {
   revision: number
+  propertyPackage: string
+  compounds: string[]
   objects: FlowsheetDocumentObject[]
   connections: FlowsheetDocumentConnection[]
 }
@@ -56,6 +58,8 @@ export function toFlowsheetDocument(
   const nodesById = new Map(state.nodes.map((node) => [node.id, node]))
   return {
     revision,
+    propertyPackage: state.thermo.propertyPackageId,
+    compounds: state.thermo.compoundIds,
     objects: state.nodes.map((node) => ({
       tag: node.tag,
       type: node.unitType,

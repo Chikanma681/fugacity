@@ -10,6 +10,12 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { useSimulation } from '@src/components/SimulationProvider'
 import Tooltip from '@src/components/Tooltip'
 import { simulationRun } from '@src/flowsheet/simulationRun'
+import {
+  activeFlowsheetThermo,
+  changeCompounds,
+  diffCompounds,
+  updateFlowsheetThermo,
+} from '@src/flowsheet/thermoSelection'
 import { filterEscHotkey } from '@src/lib/hotkeyWrapper'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
@@ -24,6 +30,8 @@ import type {
   ToolbarItemCallbackProps,
 } from '@src/lib/toolbar'
 import { useToolbarConfig } from '@src/lib/toolbar'
+
+const NO_COMPOUNDS: string[] = []
 
 type ResolvedToolbarItem = Omit<ToolbarItem, 'isActive' | 'title'> & {
   title: string
@@ -88,11 +96,13 @@ const Toolbar_ = memo(() => {
     }
   }, [])
 
+  const thermo = activeFlowsheetThermo.value?.selection
   const toolbar = useToolbarConfig({
     openCompoundsDialog,
     propertyPackages,
     thermoUnavailableReason: thermoError,
     simulationRunning: simulationRun.value.status === 'running',
+    thermo,
   })
 
   const disableAllButtons = false
@@ -409,12 +419,19 @@ const Toolbar_ = memo(() => {
       </ul>
       <CompoundsDialog
         isOpen={simulationState.matches('compoundsDialogOpen')}
-        selectedCompoundIds={simulationState.context.selectedCompoundIds}
+        selectedCompoundIds={thermo?.compoundIds ?? NO_COMPOUNDS}
         compounds={compounds}
         error={thermoError}
         onClose={() => simulationSend({ type: 'Close compounds dialog' })}
         onSave={(compoundIds) => {
-          simulationSend({ type: 'Save compounds', compoundIds })
+          const changes = diffCompounds(
+            thermo?.compoundIds ?? NO_COMPOUNDS,
+            compoundIds
+          )
+          void updateFlowsheetThermo((selection) =>
+            changeCompounds(selection, changes)
+          )
+          simulationSend({ type: 'Close compounds dialog' })
         }}
       />
     </menu>

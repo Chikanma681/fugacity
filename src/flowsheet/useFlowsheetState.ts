@@ -10,17 +10,20 @@ import {
   markFlowsheetChanged,
   registerSimulationFlowsheet,
 } from '@src/flowsheet/simulationRun'
+import { activeFlowsheetThermo } from '@src/flowsheet/thermoSelection'
 import type { FlowsheetState } from '@src/flowsheet/types'
 import { openDB } from '@src/lib/store/database'
 import {
   FlowsheetSession,
   type FlowsheetSessionState,
 } from '@src/lib/store/flowsheetSession'
+import { DEFAULT_THERMO_SELECTION } from '@src/lib/thermo'
 
 const initialState: FlowsheetState = {
   viewport: { x: 0, y: 0, scale: 1 },
   nodes: [],
   edges: [],
+  thermo: DEFAULT_THERMO_SELECTION,
 }
 
 const closingFiles = new Map<string, Promise<void>>()
@@ -33,6 +36,7 @@ type StateUpdate<T> = T | ((previous: T) => T)
 
 function isModelChange(previous: FlowsheetState, next: FlowsheetState) {
   return (
+    next.thermo !== previous.thermo ||
     next.edges !== previous.edges ||
     next.nodes.length !== previous.nodes.length ||
     next.nodes.some((node, index) => {
@@ -171,6 +175,10 @@ export function useFlowsheetState(filePath: string | undefined) {
     (change: StateUpdate<FlowsheetState['edges']>) => update('edges', change),
     [update]
   )
+  const setThermo = useCallback(
+    (change: StateUpdate<FlowsheetState['thermo']>) => update('thermo', change),
+    [update]
+  )
   const deleteNode = useCallback(
     (nodeId: string) => {
       void updateState((previous) => ({
@@ -229,6 +237,20 @@ export function useFlowsheetState(filePath: string | undefined) {
       unregisterSimulationFlowsheet()
     }
   }, [isActive, applyAgentOperations])
+
+  const thermo = state.value.thermo
+  useEffect(() => {
+    if (!isActive) {
+      return
+    }
+    const active = { selection: thermo, update: setThermo }
+    activeFlowsheetThermo.value = active
+    return () => {
+      if (activeFlowsheetThermo.value === active) {
+        activeFlowsheetThermo.value = undefined
+      }
+    }
+  }, [isActive, thermo, setThermo])
 
   const current =
     state.filePath === filePath

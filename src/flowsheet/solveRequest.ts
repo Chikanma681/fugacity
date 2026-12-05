@@ -13,7 +13,6 @@ import type {
   SolveFlowsheetConnection,
   SolveFlowsheetObject,
   SolveFlowsheetRequest,
-  ThermoSelection,
 } from '@src/lib/thermo'
 import { isArray } from '@src/lib/utils'
 
@@ -184,9 +183,9 @@ function getMissingInputErrors(state: FlowsheetState, compoundIds: string[]) {
 }
 
 export function toSolveFlowsheetRequest(
-  state: FlowsheetState,
-  selection: ThermoSelection
+  state: FlowsheetState
 ): SolveFlowsheetRequest | Error {
+  const selection = state.thermo
   const missingInputErrors = getMissingInputErrors(state, selection.compoundIds)
   if (missingInputErrors.length > 0) {
     return new Error(missingInputErrors.join('\n'))

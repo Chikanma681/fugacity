@@ -118,6 +118,7 @@ export function Flowsheet2DScene() {
     viewport,
     nodes,
     edges,
+    thermo,
     setViewport,
     setNodes,
     setEdges,
@@ -591,6 +592,7 @@ export function Flowsheet2DScene() {
           key={`${filePath}-${selectedNode.id}`}
           node={selectedNode}
           edges={edges}
+          compoundIds={thermo.compoundIds}
           open={nodeDialogOpen}
           onClose={() => setNodeDialogOpen(false)}
           onSave={async (changes) => {

@@ -98,6 +98,11 @@ export type ThermoError = {
 export const DEFAULT_PROPERTY_PACKAGE_ID: KnownPropertyPackageId =
   'peng-robinson'
 
+export const DEFAULT_THERMO_SELECTION: ThermoSelection = {
+  propertyPackageId: DEFAULT_PROPERTY_PACKAGE_ID,
+  compoundIds: [],
+}
+
 function unavailableOnWeb(command: string) {
   return Promise.reject(
     new Error(

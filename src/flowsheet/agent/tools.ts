@@ -116,13 +116,36 @@ const operationSchema = {
       },
       required: ['op', 'tag', 'properties'],
     },
+    ...(['add_compounds', 'remove_compounds'] as const).map((op) => ({
+      type: 'object',
+      properties: {
+        op: { const: op },
+        compounds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'DWSIM compound names, e.g. ["Methane", "Water"]',
+        },
+      },
+      required: ['op', 'compounds'],
+    })),
+    {
+      type: 'object',
+      properties: {
+        op: { const: 'set_property_package' },
+        propertyPackage: {
+          type: 'string',
+          description: 'e.g. "peng-robinson"',
+        },
+      },
+      required: ['op', 'propertyPackage'],
+    },
   ],
 }
 
 const getFlowsheetTool: FlowsheetAgentTool = {
   name: 'get_flowsheet',
   description:
-    'Read the open flowsheet: objects (tag, type, ports, inputs in SI) and connections as "tag.port" references. Returns the revision required by apply_operations.',
+    'Read the open flowsheet: property package, selected compounds, objects (tag, type, ports, inputs in SI) and connections as "tag.port" references. Returns the revision required by apply_operations.',
   inputSchema: { type: 'object', properties: {} },
   execute: async () => {
     const target = requireTarget()
