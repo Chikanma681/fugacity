@@ -18,6 +18,7 @@ export default defineConfig((env) => {
     root,
     mode,
     base: './',
+    publicDir: false,
     build: {
       lib: {
         entry: forgeConfigSelf?.entry ?? 'src/preload.ts',

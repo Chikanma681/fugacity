@@ -2,7 +2,8 @@
 import { lezer } from '@lezer/generator/rollup'
 import vitePluginEslint from '@nabla/vite-plugin-eslint'
 import viteJsPluginReact from '@vitejs/plugin-react'
-import type { ConfigEnv, UserConfig as ViteUserConfig } from 'vite'
+import fs from 'node:fs'
+import type { ConfigEnv, Plugin, UserConfig as ViteUserConfig } from 'vite'
 import { mergeConfig } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vitePluginPackageVersion from 'vite-plugin-package-version'
@@ -16,12 +17,24 @@ import {
   pluginHotRestart,
 } from './vite.base.config'
 
+const copyKclWasm = (): Plugin => ({
+  name: 'copy-kcl-wasm',
+  generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: 'kcl_wasm_lib_bg.wasm',
+      source: fs.readFileSync('public/kcl_wasm_lib_bg.wasm'),
+    })
+  },
+})
+
 // https://vitejs.dev/config
 export default defineConfig((env) => {
   const forgeEnv = env as ConfigEnv<'build'>
   const { forgeConfigSelf } = forgeEnv
   const define = getBuildDefine(forgeEnv)
   const config = {
+    publicDir: false,
     server: {
       open: true,
       port: 3000,
@@ -95,6 +108,7 @@ export default defineConfig((env) => {
       vitePluginEslint(),
       vitePluginPackageVersion(),
       lezer(),
+      copyKclWasm(),
     ],
     worker: {
       plugins: () => [viteTsconfigPaths()],
