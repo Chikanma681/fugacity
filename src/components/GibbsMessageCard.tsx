@@ -303,7 +303,7 @@ const AssistantMessage = (props: GibbsMessageCardProps) => {
       <ChatBubble
         side="left"
         wfull={true}
-        userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
+        userAvatar={<div className="h-7 w-7 avatar bg-img-gibbs" />}
         dataTestId="ml-response-chat-bubble"
         placeholderTestId="ml-response-chat-bubble-thinking"
         className="py-4 flex flex-col gap-2"

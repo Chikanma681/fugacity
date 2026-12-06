@@ -410,7 +410,7 @@ const StarterCard = ({ text }: { text: string }) => (
     <ChatBubble
       side="left"
       wfull={true}
-      userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
+      userAvatar={<div className="h-7 w-7 avatar bg-img-gibbs" />}
       className="py-4"
     >
       {text}
