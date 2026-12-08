@@ -18,7 +18,7 @@ export type SimulationRun =
 
 export const simulationRun = signal<SimulationRun>({ status: 'idle' })
 
-const flowsheetRevision = signal(0)
+export const flowsheetRevision = signal(0)
 
 export function markFlowsheetChanged() {
   flowsheetRevision.value += 1

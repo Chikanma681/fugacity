@@ -1,652 +1,643 @@
-import { Spinner } from '@src/components/Spinner'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { FlowsheetDocument } from '@src/flowsheet/agent/document'
+import { applyToActiveFlowsheet } from '@src/flowsheet/agent/tools'
+import { runSimulation, simulationRun } from '@src/flowsheet/simulationRun'
+import type { UnitType } from '@src/flowsheet/types'
+import { useApp } from '@src/lib/boot'
 import {
+  DEFAULT_PROJECT_KCL_FILE,
   ONBOARDING_PROJECT_NAME,
-  SEARCH_PARAM_ML_PROMPT_KEY,
 } from '@src/lib/constants'
-import {
-  modifiedFanHousingBrowser,
-  modifiedParametersDesktop,
-} from '@src/lib/exampleKcl'
+import { DefaultLayoutPaneID } from '@src/lib/layout'
 import {
   type DesktopOnboardingPath,
   desktopOnboardingPaths,
 } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS, joinRouterPaths } from '@src/lib/paths'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { SystemIOMachineEvents } from '@src/machines/systemIO/utils'
 import {
   OnboardingButtons,
   OnboardingCard,
-  isModelingCmdGroupReady,
-  useAdvanceOnboardingOnFormSubmit,
-  useOnModelingCmdGroupReadyOnce,
+  OnboardingTask,
+  useActiveFlowsheet,
   useOnboardingHighlight,
   useOnboardingPanes,
 } from '@src/routes/Onboarding/utils'
-import { useEffect, useState } from 'react'
-import { type RouteObject, useSearchParams } from 'react-router-dom'
-import { DefaultLayoutPaneID } from '@src/lib/layout'
-import { useApp } from '@src/lib/boot'
+import { type PropsWithChildren, useEffect } from 'react'
+import type { RouteObject } from 'react-router-dom'
 
 type DesktopOnboardingRoute = RouteObject & {
   path: keyof typeof desktopOnboardingPaths
 }
 
-/**
- * This is the mapping between desktop onboarding paths and the components that will be rendered.
- * All components are defined below in this file.
- *
- * Desktop onboarding content is completely separate from browser onboarding content.
- */
-const onboardingComponents: Record<DesktopOnboardingPath, React.JSX.Element> = {
-  '/desktop': <Welcome />,
-  '/desktop/scene': <Scene />,
-  '/desktop/toolbar': <Toolbar />,
-  '/desktop/text-to-cad': <TextToCad />,
-  '/desktop/text-to-cad-prompt': <TextToCadPrompt />,
-  '/desktop/feature-tree-pane': <FeatureTreePane />,
-  '/desktop/code-pane': <CodePane />,
-  '/desktop/project-pane': <ProjectPane />,
-  '/desktop/other-panes': <OtherPanes />,
-  '/desktop/prompt-to-edit': <PromptToEdit />,
-  '/desktop/prompt-to-edit-prompt': <PromptToEditPrompt />,
-  '/desktop/prompt-to-edit-result': <PromptToEditResult />,
-  '/desktop/imports': <Imports />,
-  '/desktop/exports': <Exports />,
-  '/desktop/conclusion': <OnboardingConclusion />,
+const TUTORIAL_COMPOUNDS = ['Water', 'Methanol']
+const HEATER_OUTLET_TEMPERATURE_K = 353.15
+const STREAMS_PANE = [DefaultLayoutPaneID.FeatureTree]
+
+const FEED_SPEC_PROPERTIES = [
+  'Phases[0].Properties.temperature',
+  'Phases[0].Properties.pressure',
+  'Phases[0].Properties.massflow',
+]
+
+function objectsOfType(
+  flowsheet: FlowsheetDocument | undefined,
+  type: UnitType
+) {
+  return flowsheet?.objects.filter((object) => object.type === type) ?? []
+}
+
+function findTutorialObjects(flowsheet: FlowsheetDocument | undefined) {
+  const [feed, product] = objectsOfType(flowsheet, 'MaterialStream')
+  const [heater] = objectsOfType(flowsheet, 'Heater')
+  const [energy] = objectsOfType(flowsheet, 'EnergyStream')
+  return { feed, product, heater, energy }
+}
+
+function hasConnection(
+  flowsheet: FlowsheetDocument | undefined,
+  from: string | undefined,
+  to: string | undefined
+) {
+  return (
+    !!from &&
+    !!to &&
+    !!flowsheet?.connections.some(
+      (connection) =>
+        (connection.from === from || connection.from.startsWith(`${from}.`)) &&
+        (connection.to === to || connection.to.startsWith(`${to}.`))
+    )
+  )
+}
+
+function useTutorialConnections() {
+  const flowsheet = useActiveFlowsheet()
+  const { feed, product, heater, energy } = findTutorialObjects(flowsheet)
+  return {
+    flowsheet,
+    feedToHeater:
+      !!heater && hasConnection(flowsheet, feed?.tag, `${heater.tag}.inlet`),
+    heaterToProduct:
+      !!heater &&
+      hasConnection(flowsheet, `${heater.tag}.outlet`, product?.tag),
+    energyToHeater:
+      !!heater &&
+      hasConnection(flowsheet, energy?.tag, `${heater.tag}.energyIn`),
+  }
+}
+
+function useTutorialSpecs() {
+  const flowsheet = useActiveFlowsheet()
+  const { feed, heater } = findTutorialObjects(flowsheet)
+  return {
+    flowsheet,
+    feedSpecified:
+      !!feed &&
+      FEED_SPEC_PROPERTIES.every((property) => property in feed.inputs),
+    compositionSpecified:
+      !!feed &&
+      Object.keys(feed.inputs).some((property) =>
+        property.endsWith('.MoleFraction')
+      ),
+    heaterSpecified: !!heater && heater.inputs.CalcMode === 'OutletTemperature',
+  }
+}
+
+function useOpenTutorialFlowsheet(slug: DesktopOnboardingPath) {
+  const { systemIOActor, project } = useApp()
+  useEffect(() => {
+    systemIOActor.send({
+      type: SystemIOMachineEvents.navigateToFile,
+      data: {
+        requestedProjectName: project?.name || ONBOARDING_PROJECT_NAME,
+        requestedFileName: DEFAULT_PROJECT_KCL_FILE,
+        requestedSubRoute: joinRouterPaths(String(PATHS.ONBOARDING), slug),
+      },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on entering the step
+  }, [systemIOActor])
+}
+
+function BlockingStep({
+  className = 'items-end justify-center',
+  children,
+}: PropsWithChildren<{ className?: string }>) {
+  return (
+    <div
+      className={`cursor-not-allowed fixed inset-0 z-50 grid p-8 ${className}`}
+    >
+      {children}
+    </div>
+  )
+}
+
+function InteractiveStep({
+  className = 'items-end justify-center',
+  children,
+}: PropsWithChildren<{ className?: string }>) {
+  return (
+    <div
+      className={`pointer-events-none fixed inset-0 z-50 grid p-8 ${className}`}
+    >
+      <OnboardingCard className="pointer-events-auto max-w-xl">
+        {children}
+      </OnboardingCard>
+    </div>
+  )
 }
 
 function Welcome() {
-  const app = useApp()
-  const { systemIOActor } = useApp()
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop'
-
-  // Ensure panes are closed
+  const slug: DesktopOnboardingPath = '/desktop'
   useOnboardingPanes()
-
-  // Things that happen when we load this route
-  useEffect(() => {
-    // Navigate to the `main.kcl` file
-    systemIOActor.send({
-      type: SystemIOMachineEvents.navigateToFile,
-      data: {
-        requestedProjectName: app.project?.name || ONBOARDING_PROJECT_NAME,
-        requestedFileName: 'main.kcl',
-        requestedSubRoute: joinRouterPaths(
-          String(PATHS.ONBOARDING),
-          thisOnboardingStatus
-        ),
-      },
-    })
-  }, [systemIOActor, app.project?.name])
+  useOpenTutorialFlowsheet(slug)
 
   return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 grid items-end justify-center p-2">
-      <OnboardingCard>
+    <BlockingStep className="items-center justify-center">
+      <OnboardingCard className="max-w-xl">
         <h1 className="text-xl font-bold">Welcome to Fugacity</h1>
         <p className="my-4">
-          Here is an assembly of a CPU fan that was made in Zoo Design Studio.
+          Fugacity is an agentic chemical process simulator. Its thermodynamics
+          are powered by DWSIM, so the property packages and compounds you use
+          here are the same ones DWSIM calculates with.
         </p>
         <p className="my-4">
-          Let’s walk through the basics of how to get started, and how you can
-          use several tools at your disposal to create great designs.
+          In this tutorial you will build and solve a small flowsheet: a
+          water–methanol feed heated to 80 °C. You can do every step yourself,
+          or click <strong>Do it for me</strong> to skip ahead.
         </p>
-        <OnboardingButtons currentSlug="/desktop" platform="desktop" />
+        <OnboardingButtons currentSlug={slug} platform="desktop" />
       </OnboardingCard>
-    </div>
+    </BlockingStep>
   )
 }
 
-function Scene() {
-  const { systemIOActor } = useApp()
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/scene'
-
-  // Ensure panes are closed
-  useOnboardingPanes()
-
-  // Things that happen when we load this route
-  useEffect(() => {
-    // Create if necessary and navigate to the `blank.kcl` file
-    systemIOActor.send({
-      type: SystemIOMachineEvents.importFileFromURL,
-      data: {
-        requestedProjectName: ONBOARDING_PROJECT_NAME,
-        requestedFileNameWithExtension: 'blank.kcl',
-        requestedCode: '',
-        requestedSubRoute: joinRouterPaths(
-          String(PATHS.ONBOARDING),
-          thisOnboardingStatus
-        ),
-      },
-    })
-  }, [systemIOActor])
-
-  return (
-    <div className="pointer-events-none fixed inset-0 z-50 grid items-end justify-center p-2">
-      <OnboardingCard className="pointer-events-auto">
-        <h1 className="text-xl font-bold">Scene</h1>
-        <p className="my-4">
-          Here is a blank scene. There are three default planes shown when the
-          scene is empty. Try right-clicking and dragging to orbit around, and
-          scroll to zoom in and out.
-        </p>
-        <OnboardingButtons currentSlug="/desktop/scene" platform="desktop" />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function Toolbar() {
-  // Highlight the toolbar if it's present
-  useOnboardingHighlight('toolbar')
-
-  // Ensure panes are closed
+function Flowsheet() {
+  const slug: DesktopOnboardingPath = '/desktop/flowsheet'
   useOnboardingPanes()
 
   return (
-    <div className="cursor-not-allowed fixed inset-0 z-[99] grid items-start justify-center p-24">
-      <OnboardingCard>
-        <h1 className="text-xl font-bold">This is the toolbar</h1>
-        <p className="my-4">
-          You can perform modeling and sketching actions by clicking any of the
-          tools.
-        </p>
-        <OnboardingButtons currentSlug="/desktop/toolbar" platform="desktop" />
-      </OnboardingCard>
-    </div>
+    <InteractiveStep>
+      <h1 className="text-xl font-bold">The flowsheet canvas</h1>
+      <p className="my-4">
+        This canvas is your flowsheet. Drag the background to pan and scroll to
+        zoom. Every project has its own flowsheet, saved automatically next to
+        the project files.
+      </p>
+      <p className="my-4">Try moving around the canvas, then click Next.</p>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
   )
 }
 
-function TextToCad() {
-  // Highlight the text-to-cad button if it's present
+function PropertyPackage() {
+  const slug: DesktopOnboardingPath = '/desktop/property-package'
+  const flowsheet = useActiveFlowsheet()
+  useOnboardingHighlight('property-packages-group')
+  useOnboardingPanes()
+
+  return (
+    <InteractiveStep className="items-start justify-center pt-24">
+      <h1 className="text-xl font-bold">Property package</h1>
+      <p className="my-4">
+        The property package decides how phase equilibrium and physical
+        properties are calculated. Use the highlighted dropdown in the toolbar
+        to choose one. Peng-Robinson is a good default for hydrocarbons and
+        light gases; activity models like NRTL suit polar liquid mixtures.
+      </p>
+      <ul className="my-4">
+        <OnboardingTask done={!!flowsheet?.propertyPackage}>
+          Property package:{' '}
+          <strong>{flowsheet?.propertyPackage || 'none'}</strong>
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Compounds() {
+  const slug: DesktopOnboardingPath = '/desktop/compounds'
+  const flowsheet = useActiveFlowsheet()
+  useOnboardingHighlight('compounds')
+  useOnboardingPanes()
+
+  const compounds = flowsheet?.compounds ?? []
+
+  return (
+    <InteractiveStep className="items-start justify-center pt-24">
+      <h1 className="text-xl font-bold">Compounds</h1>
+      <p className="my-4">
+        Click <strong>Compounds</strong> in the toolbar and add{' '}
+        <strong>Water</strong> and <strong>Methanol</strong>. Every stream in
+        the flowsheet can only contain the compounds you select here.
+      </p>
+      <ul className="my-4">
+        <OnboardingTask
+          done={compounds.length >= 2}
+          onDoItForMe={() =>
+            applyToActiveFlowsheet([
+              { op: 'add_compounds', compounds: TUTORIAL_COMPOUNDS },
+            ])
+          }
+        >
+          Select at least two compounds
+          {compounds.length > 0 && ` (${compounds.join(', ')})`}
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function FeedStream() {
+  const slug: DesktopOnboardingPath = '/desktop/feed-stream'
+  const flowsheet = useActiveFlowsheet()
+  const { feed } = findTutorialObjects(flowsheet)
+  useOnboardingHighlight('feature-tree-pane-button')
+  useOnboardingPanes(STREAMS_PANE)
+
+  return (
+    <InteractiveStep>
+      <h1 className="text-xl font-bold">Add a feed stream</h1>
+      <p className="my-4">
+        The Streams pane on the left holds every stream and unit operation. Drag
+        a <strong>Material Stream</strong> onto the canvas. This will be the
+        feed entering the process.
+      </p>
+      <ul className="my-4">
+        <OnboardingTask
+          done={!!feed}
+          onDoItForMe={() =>
+            applyToActiveFlowsheet([
+              {
+                op: 'add_object',
+                type: 'MaterialStream',
+                tag: 'FEED',
+                x: 0,
+                y: 0,
+              },
+            ])
+          }
+        >
+          Add a material stream
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Heater() {
+  const slug: DesktopOnboardingPath = '/desktop/heater'
+  const flowsheet = useActiveFlowsheet()
+  const { product, heater, energy } = findTutorialObjects(flowsheet)
+  useOnboardingPanes(STREAMS_PANE)
+
+  return (
+    <InteractiveStep>
+      <h1 className="text-xl font-bold">Add a heater</h1>
+      <p className="my-4">
+        Unit operations change the streams that flow through them. Drag these
+        from the Streams pane onto the canvas, to the right of your feed:
+      </p>
+      <ul className="my-4">
+        <OnboardingTask
+          done={!!heater}
+          onDoItForMe={() =>
+            applyToActiveFlowsheet([
+              { op: 'add_object', type: 'Heater', tag: 'HEAT-1', x: 200, y: 0 },
+            ])
+          }
+        >
+          A <strong>Heater</strong>
+        </OnboardingTask>
+        <OnboardingTask
+          done={!!product}
+          onDoItForMe={() =>
+            applyToActiveFlowsheet([
+              {
+                op: 'add_object',
+                type: 'MaterialStream',
+                tag: 'PRODUCT',
+                x: 400,
+                y: 0,
+              },
+            ])
+          }
+        >
+          A second <strong>Material Stream</strong> for the product
+        </OnboardingTask>
+        <OnboardingTask
+          done={!!energy}
+          onDoItForMe={() =>
+            applyToActiveFlowsheet([
+              {
+                op: 'add_object',
+                type: 'EnergyStream',
+                tag: 'Q-1',
+                x: 200,
+                y: 160,
+              },
+            ])
+          }
+        >
+          An <strong>Energy Stream</strong> to supply the heat duty
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Connect() {
+  const slug: DesktopOnboardingPath = '/desktop/connect'
+  const { flowsheet, feedToHeater, heaterToProduct, energyToHeater } =
+    useTutorialConnections()
+  const { feed, product, heater, energy } = findTutorialObjects(flowsheet)
+  useOnboardingPanes()
+
+  return (
+    <InteractiveStep>
+      <h1 className="text-xl font-bold">Connect the ports</h1>
+      <p className="my-4">
+        Drag from one port to another to connect them. Connections always join a
+        stream to a unit operation, and energy streams only attach to energy
+        ports.
+      </p>
+      <ul className="my-4">
+        <OnboardingTask
+          done={feedToHeater}
+          onDoItForMe={
+            feed && heater
+              ? () =>
+                  applyToActiveFlowsheet([
+                    {
+                      op: 'connect',
+                      from: feed.tag,
+                      to: `${heater.tag}.inlet`,
+                    },
+                  ])
+              : undefined
+          }
+        >
+          Feed stream → heater inlet
+        </OnboardingTask>
+        <OnboardingTask
+          done={heaterToProduct}
+          onDoItForMe={
+            product && heater
+              ? () =>
+                  applyToActiveFlowsheet([
+                    {
+                      op: 'connect',
+                      from: `${heater.tag}.outlet`,
+                      to: product.tag,
+                    },
+                  ])
+              : undefined
+          }
+        >
+          Heater outlet → product stream
+        </OnboardingTask>
+        <OnboardingTask
+          done={energyToHeater}
+          onDoItForMe={
+            energy && heater
+              ? () =>
+                  applyToActiveFlowsheet([
+                    {
+                      op: 'connect',
+                      from: energy.tag,
+                      to: `${heater.tag}.energyIn`,
+                    },
+                  ])
+              : undefined
+          }
+        >
+          Energy stream → heater energy port
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Specify() {
+  const slug: DesktopOnboardingPath = '/desktop/specify'
+  const { flowsheet, feedSpecified, compositionSpecified, heaterSpecified } =
+    useTutorialSpecs()
+  const { feed, heater } = findTutorialObjects(flowsheet)
+  const compounds = flowsheet?.compounds ?? []
+  useOnboardingPanes()
+
+  return (
+    <InteractiveStep>
+      <h1 className="text-xl font-bold">Specify the inputs</h1>
+      <p className="my-4">
+        Click an object on the canvas to open its properties. A feed needs two
+        state variables, a flow rate and a composition. The heater needs a
+        calculation mode.
+      </p>
+      <ul className="my-4">
+        <OnboardingTask
+          done={feedSpecified}
+          onDoItForMe={
+            feed
+              ? () =>
+                  applyToActiveFlowsheet([
+                    {
+                      op: 'set_inputs',
+                      tag: feed.tag,
+                      inputs: {
+                        'Phases[0].Properties.temperature': 298.15,
+                        'Phases[0].Properties.pressure': 101325,
+                        'Phases[0].Properties.massflow': 1,
+                      },
+                    },
+                  ])
+              : undefined
+          }
+        >
+          Feed: temperature, pressure and mass flow
+        </OnboardingTask>
+        <OnboardingTask
+          done={compositionSpecified}
+          onDoItForMe={
+            feed && compounds.length > 0
+              ? () =>
+                  applyToActiveFlowsheet([
+                    {
+                      op: 'set_inputs',
+                      tag: feed.tag,
+                      inputs: Object.fromEntries(
+                        compounds.map((compound) => [
+                          `Phases[0].Compounds[${JSON.stringify(compound)}].MoleFraction`,
+                          1 / compounds.length,
+                        ])
+                      ),
+                    },
+                  ])
+              : undefined
+          }
+        >
+          Feed: mole fractions summing to 1
+        </OnboardingTask>
+        <OnboardingTask
+          done={heaterSpecified}
+          onDoItForMe={
+            heater
+              ? () =>
+                  applyToActiveFlowsheet([
+                    {
+                      op: 'set_inputs',
+                      tag: heater.tag,
+                      inputs: {
+                        CalcMode: 'OutletTemperature',
+                        OutletTemperature: HEATER_OUTLET_TEMPERATURE_K,
+                        DeltaP: 0,
+                      },
+                    },
+                  ])
+              : undefined
+          }
+        >
+          Heater: outlet temperature of 80 °C
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Run() {
+  useSignals()
+  const slug: DesktopOnboardingPath = '/desktop/run'
+  const run = simulationRun.value
+  const solved = run.status === 'finished' && run.result.solved
+  useOnboardingHighlight('Run Simulation')
+  useOnboardingPanes()
+
+  return (
+    <InteractiveStep className="items-start justify-center pt-24">
+      <h1 className="text-xl font-bold">Run the simulation</h1>
+      <p className="my-4">
+        Click <strong>Run Simulation</strong> in the toolbar. Fugacity sends the
+        flowsheet to DWSIM, which flashes every stream and solves each unit
+        operation.
+      </p>
+      <ul className="my-4">
+        <OnboardingTask
+          done={solved}
+          onDoItForMe={run.status === 'running' ? undefined : runSimulation}
+        >
+          {run.status === 'running'
+            ? 'Solving…'
+            : run.status === 'failed'
+              ? `Run failed: ${run.error}`
+              : run.status === 'finished' && !run.result.solved
+                ? 'The simulation did not converge. Check the inputs and try again.'
+                : 'Solve the flowsheet'}
+        </OnboardingTask>
+      </ul>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Results() {
+  const slug: DesktopOnboardingPath = '/desktop/results'
+  useOnboardingHighlight('results-pane-button')
+  useOnboardingPanes()
+
+  return (
+    <InteractiveStep>
+      <h1 className="text-xl font-bold">Results</h1>
+      <p className="my-4">
+        Open the highlighted <strong>Results</strong> tab to see temperature,
+        pressure, flow and composition for every stream, plus the duty the
+        heater needed. Results go stale when you edit the flowsheet, so run
+        again after changes.
+      </p>
+      <p className="my-4">
+        You can export the results table from the Results menu.
+      </p>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
+  )
+}
+
+function Gibbs() {
+  const slug: DesktopOnboardingPath = '/desktop/gibbs'
   useOnboardingHighlight('ttc-pane-button')
-
-  // Ensure panes are closed
-  useOnboardingPanes()
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 grid items-start justify-center p-24">
-      <OnboardingCard>
-        <h1 className="text-xl font-bold">Zookeeper</h1>
-        <p className="my-4">
-          You can find Zookeeper in the right sidebar. This allows you to write
-          up a description of what you want, and our AI will generate the CAD
-          for you. Zookeeper is currently in an experimental stage. We are
-          improving it every day.
-        </p>
-        <p className="my-4">
-          Our free plan includes a limited number of Zookeeper generations each
-          month. Upgrade to a paid plan for additional usage. Pro and Team plans
-          come with unlimited Zookeeper generations.
-        </p>
-        <p className="my-4">
-          Let’s walk through an example of how to use Zookeeper.
-        </p>
-        <OnboardingButtons
-          currentSlug="/desktop/text-to-cad"
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function TextToCadPrompt() {
-  const thisOnboardingStatus: DesktopOnboardingPath =
-    '/desktop/text-to-cad-prompt'
-  const [searchParams, setSearchParams] = useSearchParams()
-  const prompt =
-    'Design a fan housing for a CPU cooler for a 120mm diameter fan with four holes for retaining clips'
-
-  // Ensure panes are closed except TTC
   useOnboardingPanes([DefaultLayoutPaneID.TTC])
 
-  // Enter the zookeeper flow with a prebaked prompt
-  useEffect(() => {
-    searchParams.set(SEARCH_PARAM_ML_PROMPT_KEY, prompt)
-    setSearchParams(searchParams)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [])
-
-  // Make it so submitting the command just advances the onboarding
-  useAdvanceOnboardingOnFormSubmit(thisOnboardingStatus, 'desktop')
-
   return (
-    <div className="cursor-not-allowed fixed inset-0 z-[99] grid items-center justify-center">
-      <OnboardingCard className="pointer-events-auto">
-        <h1 className="text-xl font-bold">Zookeeper prompt</h1>
-        <p className="my-4">
-          To save you money, we are going to use a pre-rolled Zookeeper prompt
-          for this example. Click next to see an example of what Zookeeper can
-          generate.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function FeatureTreePane() {
-  const { systemIOActor } = useApp()
-  const thisOnboardingStatus: DesktopOnboardingPath =
-    '/desktop/feature-tree-pane'
-  const generatedFileName = 'fan-housing.kcl'
-
-  // Highlight the feature tree pane button if it's present
-  useOnboardingHighlight('feature-tree-pane-button')
-
-  // Open the feature tree pane on mount, close on unmount
-  useOnboardingPanes([DefaultLayoutPaneID.FeatureTree])
-
-  // navigate to the "generated" file
-  useEffect(() => {
-    systemIOActor.send({
-      type: SystemIOMachineEvents.navigateToFile,
-      data: {
-        requestedProjectName: ONBOARDING_PROJECT_NAME,
-        requestedFileName: generatedFileName,
-        requestedSubRoute: joinRouterPaths(
-          String(PATHS.ONBOARDING),
-          thisOnboardingStatus
-        ),
-      },
-    })
-  }, [systemIOActor])
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-[99] p-8 grid justify-center items-end">
-      <OnboardingCard className="col-start-3 col-span-2">
-        <h1 className="text-xl font-bold">CPU Fan Housing</h1>
-        <p className="my-4">
-          This is an example of the generated CAD model using Zookeeper.{' '}
-        </p>
-        <p className="my-4">
-          To the left are the panes. We have opened the feature tree pane for
-          you. The feature tree pane displays all the CAD functions that were
-          performed to create this part. You can double click feature tree items
-          to edit their parameters.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function CodePane() {
-  // Highlight the feature tree pane button if it's present
-  useOnboardingHighlight('code-pane-button')
-
-  // Open the code pane on mount, close on unmount
-  useOnboardingPanes([DefaultLayoutPaneID.Code])
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-8 grid justify-center items-end">
-      <OnboardingCard className="col-start-3 col-span-2">
-        <h1 className="text-xl font-bold">KCL Code</h1>
-        <p className="my-4">
-          This is the KCL Pane. KCL (KittyCAD Language) is a scripting language
-          we created to describe CAD geometries. This code is the source of
-          truth, everything you do to the model will change the code.
-        </p>
-        <p className="my-4">
-          KCL boasts other scripting features such as imports, functions and
-          logic. Not only can you edit your geometry from the feature tree, but
-          you can also edit the code directly.
-        </p>
-        <OnboardingButtons
-          currentSlug="/desktop/code-pane"
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function ProjectPane() {
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/project-pane'
-  // Highlight the feature tree pane button if it's present
-  useOnboardingHighlight('files-pane-button')
-
-  // Open the code pane on mount, close on unmount
-  useOnboardingPanes([DefaultLayoutPaneID.Files])
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-8 grid justify-center items-end">
-      <OnboardingCard className="col-start-3 col-span-2">
-        <h1 className="text-xl font-bold">Files Pane</h1>
-        <p className="my-4">
-          The next pane is the Project Files Pane. Here you can see all of the
-          files you have in this project. This can be other KCL files as well as
-          external CAD files (STEP, STL, OBJ, etc.).
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function OtherPanes() {
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/other-panes'
-  // Highlight the log and variable panes button if it's present
-  useOnboardingHighlight('logs-pane-button')
-  useOnboardingHighlight('variables-pane-button')
-
-  // Open the panes on mount, close on unmount
-  useOnboardingPanes([DefaultLayoutPaneID.Logs, DefaultLayoutPaneID.Variables])
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-8 grid justify-center items-end">
-      <OnboardingCard className="col-start-3 col-span-2">
-        <h1 className="text-xl font-bold">Other panes</h1>
-        <p className="my-4">
-          These last two panes are the Variables Pane and Logs Pane. The
-          Variables pane will display the numeric values of any parameters you
-          made, along with other entities and types created in your file. The
-          Logs pane will show error logs.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function PromptToEdit() {
-  const { systemIOActor } = useApp()
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/prompt-to-edit'
-
-  // Highlight the text-to-cad button if it's present
-  useOnboardingHighlight('ttc-pane-button')
-
-  // Open the text-to-cad pane
-  // navigate to the main assembly file
-  useEffect(() => {
-    systemIOActor.send({
-      type: SystemIOMachineEvents.navigateToFile,
-      data: {
-        requestedProjectName: ONBOARDING_PROJECT_NAME,
-        requestedFileName: 'main.kcl',
-        requestedSubRoute: joinRouterPaths(
-          String(PATHS.ONBOARDING),
-          thisOnboardingStatus
-        ),
-      },
-    })
-  }, [systemIOActor])
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-8 grid justify-center items-center">
-      <OnboardingCard className="col-start-3 col-span-2">
-        <h1 className="text-xl font-bold">Modify with Zookeeper</h1>
-        <p className="my-4">
-          Zookeeper not only can <strong>create</strong> a part, but also{' '}
-          <strong>modify</strong> an existing part. Still in the right sidebar,
-          under the “Zookeeper” pane, you’ll be able to describe the change you
-          want for your part, and our AI will generate the change. minute.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function PromptToEditPrompt() {
-  const { commands } = useApp()
-  const thisOnboardingStatus: DesktopOnboardingPath =
-    '/desktop/prompt-to-edit-prompt'
-  const prompt =
-    'Change the fan diameter to be 150 mm and update the housing size and mounting hole placements to accommodate for the change. Change the housing to be purple.'
-
-  // Open the text-to-cad pane
-  useOnboardingPanes([DefaultLayoutPaneID.TTC], [DefaultLayoutPaneID.TTC])
-
-  // Fill in the prompt if available
-  const [searchParams, setSearchParams] = useSearchParams()
-  useEffect(() => {
-    searchParams.set(SEARCH_PARAM_ML_PROMPT_KEY, prompt)
-    setSearchParams(searchParams)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [])
-
-  // Enter the prompt-to-edit flow with a prebaked prompt
-  const [isReady, setIsReady] = useState(
-    isModelingCmdGroupReady(commands.actor.getSnapshot())
-  )
-  useOnModelingCmdGroupReadyOnce(() => {
-    setIsReady(true)
-    commands.send({
-      type: 'Find and select command',
-      data: {
-        groupId: 'modeling',
-        name: 'Prompt-to-edit',
-        argDefaultValues: {
-          selection: {
-            graphSelections: [],
-            otherSelections: [],
-          } satisfies Selections,
-          prompt,
-        },
-      },
-    })
-  }, [])
-
-  // Make it so submitting the command just advances the onboarding
-  useAdvanceOnboardingOnFormSubmit(thisOnboardingStatus, 'desktop')
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-[99] grid items-center justify-center">
-      <OnboardingCard className="pointer-events-auto">
-        <h1 className="text-xl font-bold">Modify with Zookeeper</h1>
-        {!isReady && (
-          <p className="absolute top-0 right-0 m-4 w-fit flex items-center py-1 px-2 rounded bg-chalkboard-20 dark:bg-chalkboard-80">
-            <Spinner className="w-5 h-5 inline-block mr-2" />
-            Waiting for connection...
-          </p>
-        )}
-        <p className="my-4">
-          We are going to use Zookeeper to modify multiple files at once! Let’s
-          update the housing and fan together.
-        </p>
-        <p className="my-4">
-          To save you money, we are using a pre-rolled Zookeeper prompt to edit
-          your existing fan housing. You can see the prompt in the window above.
-          Click next to see an example of what modifying with Zookeeper would
-          look like.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function PromptToEditResult() {
-  const { systemIOActor } = useApp()
-  const thisOnboardingStatus: DesktopOnboardingPath =
-    '/desktop/prompt-to-edit-result'
-
-  // Open the code pane on mount, close on unmount
-  useOnboardingPanes([DefaultLayoutPaneID.Code])
-
-  useEffect(() => {
-    // Navigate to the `main.kcl` file
-    systemIOActor.send({
-      type: SystemIOMachineEvents.bulkCreateKCLFilesAndNavigateToProject,
-      data: {
-        requestedProjectName: ONBOARDING_PROJECT_NAME,
-        files: [
-          {
-            requestedFileName: 'parameters.kcl',
-            requestedProjectName: ONBOARDING_PROJECT_NAME,
-            requestedCode: modifiedParametersDesktop,
-          },
-          {
-            requestedFileName: 'fan-housing.kcl',
-            requestedProjectName: ONBOARDING_PROJECT_NAME,
-            requestedCode: modifiedFanHousingBrowser,
-          },
-        ],
-        override: true,
-        requestedSubRoute: joinRouterPaths(
-          String(PATHS.ONBOARDING),
-          thisOnboardingStatus
-        ),
-      },
-    })
-  }, [systemIOActor])
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-[99] p-8 grid justify-center items-end">
-      <OnboardingCard className="col-start-3 col-span-2">
-        <h1 className="text-xl font-bold">Result</h1>
-        <p className="my-4">
-          This is an example of an edit that Gibbs can make for you. We skipped
-          the real generation for this tutorial.
-        </p>
-        <p className="my-4">
-          Zookeeper will make changes across files in your project, so if you
-          have named parameters in another file that need to change to complete
-          your request, it is smart enough to go find their source and change
-          them.
-        </p>
-        <p className="my-4">
-          All of our Zookeeper capabilities are experimental, so please report
-          any issues to us and stay tuned for updates! We are working on it
-          every day.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function Imports() {
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/imports'
-
-  // Highlight the import and insert buttons if they're present
-  useOnboardingHighlight('add-file-to-project-pane-button')
-  useOnboardingHighlight('insert')
-  // Close the panes on mount, close on unmount
-  useOnboardingPanes()
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-24 flex flex-col gap-8 items-center">
-      <OnboardingCard>
-        <h1 className="text-xl font-bold">Add file(s) to project</h1>
-        <p className="my-4">
-          "Add file(s) to project" is available in the left sidebar. Use it to
-          bring files into your project, whether from the sample library or from
-          your local drive.
-        </p>
-        <h1 className="text-xl font-bold">Insert parts</h1>
-        <p className="my-4">
-          Once a file has been added to your project, you can add it to the
-          scene using insert. Insert is available in the toolbar. This is the
-          first step to making assemblies!
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-        />
-      </OnboardingCard>
-    </div>
-  )
-}
-
-function Exports() {
-  const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/exports'
-  // Highlight the export button if it's present
-  useOnboardingHighlight('export-pane-button')
-  // Close the panes on mount, close on unmount
-  useOnboardingPanes()
-
-  return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-24 grid justify-start items-center">
-      <OnboardingCard>
-        <h1 className="text-xl font-bold">Exporting</h1>
-        <p className="my-4">
-          You can export the currently-opened part by clicking the Export button
-          in the left sidebar. We support exporting to STEP, gLTF, STL, OBJ, and
-          more.
-        </p>
-        <OnboardingButtons
-          currentSlug={thisOnboardingStatus}
-          platform="desktop"
-          dismissPosition="right"
-        />
-      </OnboardingCard>
-    </div>
+    <InteractiveStep className="items-center justify-center">
+      <h1 className="text-xl font-bold">Meet Gibbs</h1>
+      <p className="my-4">
+        Gibbs is the AI assistant in the right sidebar. It can read your
+        flowsheet, add and connect equipment, select compounds and fill in
+        specifications, all with the same tools you just used.
+      </p>
+      <p className="my-4">
+        Try asking:{' '}
+        <em>
+          “Add a cooler after the heater that brings the product back to 30 °C.”
+        </em>
+      </p>
+      <OnboardingButtons currentSlug={slug} platform="desktop" />
+    </InteractiveStep>
   )
 }
 
 function OnboardingConclusion() {
-  // Highlight the App logo
+  const slug: DesktopOnboardingPath = '/desktop/conclusion'
   useOnboardingHighlight('app-logo')
-  // Close the panes on mount, close on unmount
-  useOnboardingPanes(
-    [
-      DefaultLayoutPaneID.FeatureTree,
-      DefaultLayoutPaneID.Code,
-      DefaultLayoutPaneID.Files,
-    ],
-    [
-      DefaultLayoutPaneID.FeatureTree,
-      DefaultLayoutPaneID.Code,
-      DefaultLayoutPaneID.Files,
-    ]
-  )
+  useOnboardingPanes(STREAMS_PANE, STREAMS_PANE)
 
   return (
-    <div className="cursor-not-allowed fixed inset-0 z-50 p-24 grid justify-center items-center">
-      <OnboardingCard>
-        <h1 className="text-xl font-bold">Time to start building</h1>
+    <BlockingStep className="items-center justify-center">
+      <OnboardingCard className="max-w-xl">
+        <h1 className="text-xl font-bold">Time to start simulating</h1>
         <p className="my-4">
-          We appreciate you downloading Zoo Design Studio and taking the time to
-          walk through the basics. To navigate back home to create your own
-          project, click the Zoo button in the top left. To learn more detailed
-          and advanced techniques,{' '}
+          You built, specified and solved your first flowsheet. To create your
+          own project, click the Fugacity logo in the top left to go home. To
+          learn more,{' '}
           <a
             onClick={openExternalBrowserIfDesktop(withSiteBaseURL('/docs'))}
-            href={`${withSiteBaseURL('/docs')}`}
+            href={withSiteBaseURL('/docs')}
           >
             check out our docs
           </a>
           .
         </p>
-        <OnboardingButtons
-          currentSlug="/desktop/conclusion"
-          platform="desktop"
-        />
+        <OnboardingButtons currentSlug={slug} platform="desktop" />
       </OnboardingCard>
-    </div>
+    </BlockingStep>
   )
 }
 
-export const desktopOnboardingRoutes: DesktopOnboardingRoute[] = [
-  ...Object.values(desktopOnboardingPaths).map((path) => ({
-    path,
-    index: true,
-    element: onboardingComponents[path],
-  })),
-]
+const onboardingComponents: Record<DesktopOnboardingPath, React.JSX.Element> = {
+  '/desktop': <Welcome />,
+  '/desktop/flowsheet': <Flowsheet />,
+  '/desktop/property-package': <PropertyPackage />,
+  '/desktop/compounds': <Compounds />,
+  '/desktop/feed-stream': <FeedStream />,
+  '/desktop/heater': <Heater />,
+  '/desktop/connect': <Connect />,
+  '/desktop/specify': <Specify />,
+  '/desktop/run': <Run />,
+  '/desktop/results': <Results />,
+  '/desktop/gibbs': <Gibbs />,
+  '/desktop/conclusion': <OnboardingConclusion />,
+}
+
+export const desktopOnboardingRoutes: DesktopOnboardingRoute[] = Object.values(
+  desktopOnboardingPaths
+).map((path) => ({
+  path,
+  index: true,
+  element: onboardingComponents[path],
+}))

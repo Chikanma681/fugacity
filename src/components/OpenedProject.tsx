@@ -48,7 +48,6 @@ import {
 } from '@src/lib/layout'
 import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
 import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
-import { getResolvedTheme } from '@src/lib/theme'
 import { useSignalEffect } from '@preact/signals-react'
 import { UnitsMenu } from '@src/components/UnitsMenu'
 import { ExperimentalFeaturesMenu } from '@src/components/ExperimentalFeaturesMenu'
@@ -201,7 +200,6 @@ export function OpenedProject() {
             onboardingStatus: settingsValues.app.onboardingStatus.current,
             navigate,
             kclManager,
-            theme: getResolvedTheme(settingsValues.app.theme.current),
             accountUrl: withSiteBaseURL('/account'),
             systemIOActor,
             settingsActor,
@@ -217,7 +215,6 @@ export function OpenedProject() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     settingsValues.app.onboardingStatus.current,
-    settingsValues.app.theme.current,
     href,
     navigate,
     searchParams.size,

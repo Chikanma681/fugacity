@@ -39,6 +39,20 @@ function requireTarget(): FlowsheetAgentTarget | { error: string } {
   return activeTarget ?? { error: 'No flowsheet is open.' }
 }
 
+export function readActiveFlowsheet(): FlowsheetDocument | undefined {
+  return activeTarget?.read()
+}
+
+export async function applyToActiveFlowsheet(
+  operations: FlowsheetOperation[]
+): Promise<FlowsheetDocument | { error: string }> {
+  const target = requireTarget()
+  if ('error' in target) {
+    return target
+  }
+  return target.apply(target.read().revision, operations)
+}
+
 function describeObjectType(unitType: UnitType) {
   const definition = getUnitDefinition(unitType)
   return {

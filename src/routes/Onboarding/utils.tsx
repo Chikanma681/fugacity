@@ -1,24 +1,28 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { type PropsWithChildren, useCallback, useEffect, useState } from 'react'
 import {
   type NavigateFunction,
   type useLocation,
   useNavigate,
 } from 'react-router-dom'
-import { type SnapshotFrom, waitFor, type ActorRefFrom } from 'xstate'
+import { waitFor } from 'xstate'
 
 import type { OnboardingStatus } from '@rust/kcl-lib/bindings/OnboardingStatus'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Logo } from '@src/components/Logo'
 import Tooltip from '@src/components/Tooltip'
+import { readActiveFlowsheet } from '@src/flowsheet/agent/tools'
+import { flowsheetRevision } from '@src/flowsheet/simulationRun'
+import { activeFlowsheetThermo } from '@src/flowsheet/thermoSelection'
 import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import type { KclManager } from '@src/lang/KclManager'
 import {
+  DEFAULT_PROJECT_KCL_FILE,
   ONBOARDING_DATA_ATTRIBUTE,
   ONBOARDING_PROJECT_NAME,
   ONBOARDING_TOAST_ID,
 } from '@src/lib/constants'
-import { fanParts } from '@src/lib/exampleKcl'
 import {
   type OnboardingPath,
   isOnboardingPath,
@@ -38,10 +42,8 @@ import {
   setOpenPanes,
   type DefaultLayoutPaneID,
 } from '@src/lib/layout'
-import { Themes } from '@src/lib/theme'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { useApp } from '@src/lib/boot'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 
 // Get the 1-indexed step number of the current onboarding step
@@ -64,6 +66,66 @@ export const OnboardingCard = ({
     {children}
   </div>
 )
+
+export function useActiveFlowsheet() {
+  useSignals()
+  void flowsheetRevision.value
+  void activeFlowsheetThermo.value
+  return readActiveFlowsheet()
+}
+
+export function OnboardingTask({
+  done,
+  onDoItForMe,
+  children,
+}: PropsWithChildren<{
+  done: boolean
+  onDoItForMe?: () => Promise<unknown>
+}>) {
+  const [error, setError] = useState<string | null>(null)
+  const [working, setWorking] = useState(false)
+
+  async function doItForMe() {
+    if (!onDoItForMe) {
+      return
+    }
+    setWorking(true)
+    setError(null)
+    const result = await onDoItForMe().catch((e: unknown) => ({
+      error: e instanceof Error ? e.message : String(e),
+    }))
+    setWorking(false)
+    if (result && typeof result === 'object' && 'error' in result) {
+      setError(String(result.error))
+    }
+  }
+
+  return (
+    <li className="flex flex-col gap-1 py-1">
+      <div className="flex items-center gap-2">
+        <CustomIcon
+          name={done ? 'checkmark' : 'arrowShortRight'}
+          className={`w-5 h-5 flex-none rounded-sm ${done ? 'bg-primary text-chalkboard-10' : 'text-2'}`}
+        />
+        <span className={`flex-1 ${done ? 'text-2 line-through' : ''}`}>
+          {children}
+        </span>
+        {!done && onDoItForMe && (
+          <ActionButton
+            Element="button"
+            disabled={working}
+            onClick={() => void doItForMe()}
+            className="text-xs flex-none"
+            data-testid="onboarding-do-it-for-me"
+          >
+            {working ? 'Working…' : 'Do it for me'}
+          </ActionButton>
+        )}
+      </div>
+      {error && <p className="ml-7 text-xs text-destroy-60">{error}</p>}
+    </li>
+  )
+}
 
 export function useNextClick(newStatus: OnboardingStatus) {
   const { settings } = useApp()
@@ -280,8 +342,6 @@ export interface OnboardingUtilDeps {
   executingPath?: string
 }
 
-export const ERROR_MUST_WARN = 'Must warn user before overwrite'
-
 /**
  * Accept to begin the onboarding tutorial,
  */
@@ -291,17 +351,16 @@ export function acceptOnboarding(deps: OnboardingUtilDeps) {
     ? onboardingStartPath
     : deps.onboardingStatus
 
-  /**
-   * Bulk create the assembly and navigate to the project
-   */
   deps.systemIOActor.send({
     type: SystemIOMachineEvents.bulkCreateKCLFilesAndNavigateToProject,
     data: {
-      files: fanParts.map((part) => ({
-        requestedProjectName: ONBOARDING_PROJECT_NAME,
-        ...part,
-      })),
-      // Make a unique tutorial project each time
+      files: [
+        {
+          requestedProjectName: ONBOARDING_PROJECT_NAME,
+          requestedFileName: DEFAULT_PROJECT_KCL_FILE,
+          requestedCode: '',
+        },
+      ],
       override: true,
       requestedProjectName: ONBOARDING_PROJECT_NAME,
       requestedSubRoute: joinRouterPaths(PATHS.ONBOARDING, onboardingStatus),
@@ -336,33 +395,23 @@ export function onDismissOnboardingInvite(settingsActor: SettingsActorType) {
   )
 }
 
-interface TutorialToastCardProps extends PropsWithChildren {
-  src: string
-  alt: string
-}
-
-function TutorialToastCard(props: TutorialToastCardProps) {
+function TutorialTip(props: PropsWithChildren<{ title: string }>) {
   return (
-    <figure className="border b-3 flex flex-col">
-      <img src={props.src} alt={props.alt} />
-      <figcaption className="p-2 text-sm border-t b-3">
-        {props.children}
-      </figcaption>
-    </figure>
+    <div className="border b-3 rounded p-3 text-sm">
+      <h3 className="font-bold mb-1">{props.title}</h3>
+      <p className="text-2">{props.children}</p>
+    </div>
   )
 }
 
 export function TutorialRequestToast(
-  props: OnboardingUtilDeps & { theme: Themes; accountUrl: string }
+  props: OnboardingUtilDeps & { accountUrl: string }
 ) {
   const { settings } = useApp()
   function onAccept() {
     acceptOnboarding(props)
     toast.dismiss(ONBOARDING_TOAST_ID)
   }
-
-  const quickTipSrc = (index: number) =>
-    `/quick-tip${props.theme === Themes.Light ? '-light' : ''}-${index}.jpg`
 
   return (
     <div
@@ -371,42 +420,26 @@ export function TutorialRequestToast(
       className="flex flex-col justify-between gap-6 text-default"
     >
       <section className="flex items-center gap-4">
-        <img
-          src="/kitt-wink.png"
-          alt="Our mascot Kitt says hello!"
-          className="w-20"
-        />
+        <Logo className="w-auto h-10 flex-none" />
         <div>
           <h2 className="font-bold text-2xl">Welcome to Fugacity</h2>
-          <p className="text-lg text-2">Quick tips</p>
+          <p className="text-lg text-2">
+            Build and solve your first flowsheet in a few minutes
+          </p>
         </div>
       </section>
       <div className="grid grid-cols-3 gap-4">
-        <TutorialToastCard
-          src={quickTipSrc(1)}
-          alt="a screenshot of the Design Studio interface highlighting the Zookeeper button in the right sidebar"
-        >
-          <strong>Zookeeper</strong> is in the right sidebar, where you can
-          create or modify parts with prompts.{' '}
-        </TutorialToastCard>
-        <TutorialToastCard
-          src={quickTipSrc(2)}
-          alt="a screenshot of the Design Studio interface highlighting the toolbar in the top center of the modeling area"
-        >
-          The top command bar also includes your{' '}
-          <strong>sketching & modeling tools</strong>... extrude, fillet, helix,
-          the works.
-        </TutorialToastCard>
-        <TutorialToastCard
-          src={quickTipSrc(3)}
-          alt="a screenshot of the Design Studio interface highlighting the left sidebar panes"
-        >
-          Navigate the left pane to view your{' '}
-          <strong>
-            Feature Tree, KCL code pane, manage and export files, or add files
-            to your project.
-          </strong>
-        </TutorialToastCard>
+        <TutorialTip title="Thermodynamics">
+          Pick a property package and compounds from the toolbar. Calculations
+          run on DWSIM's thermodynamics engine.
+        </TutorialTip>
+        <TutorialTip title="Flowsheet">
+          Drag streams and unit operations from the Streams pane onto the
+          canvas, then connect their ports.
+        </TutorialTip>
+        <TutorialTip title="Gibbs">
+          Ask Gibbs in the right sidebar to build or edit a flowsheet for you.
+        </TutorialTip>
       </div>
       <div className="flex justify-between gap-8">
         <ActionButton
@@ -453,81 +486,13 @@ export function TutorialRequestToast(
 }
 
 /**
- * Helper function to catch the `ERROR_MUST_WARN` error from
- * `acceptOnboarding` and show a warning toast.
- */
-export async function catchOnboardingWarnError(
-  err: Error,
-  props: OnboardingUtilDeps
-) {
-  if (err instanceof Error && err.message === ERROR_MUST_WARN) {
-    toast.success(TutorialWebConfirmationToast(props), {
-      id: ONBOARDING_TOAST_ID,
-      duration: Number.POSITIVE_INFINITY,
-      icon: null,
-    })
-  } else {
-    toast.dismiss(ONBOARDING_TOAST_ID)
-    return reportRejection(err)
-  }
-}
-
-export function TutorialWebConfirmationToast(props: OnboardingUtilDeps) {
-  function onAccept() {
-    toast.dismiss(ONBOARDING_TOAST_ID)
-    acceptOnboarding(props)
-  }
-
-  return (
-    <div
-      data-testid="onboarding-toast-confirmation"
-      className="flex items-center gap-6 min-w-80"
-    >
-      <Logo className="w-auto h-8 flex-none" />
-      <div className="flex flex-col justify-between gap-6">
-        <section>
-          <h2>The welcome tutorial resets your code in the browser</h2>
-          <p className="text-sm text-chalkboard-70 dark:text-chalkboard-30">
-            We see you have some of your own code written in this project.
-            Please save it somewhere else before continuing the onboarding.
-          </p>
-        </section>
-        <div className="flex justify-between gap-8">
-          <ActionButton
-            Element="button"
-            iconStart={{
-              icon: 'close',
-            }}
-            data-negative-button="dismiss"
-            name="dismiss"
-            onClick={() => onDismissOnboardingInvite(props.settingsActor)}
-          >
-            I'll save it
-          </ActionButton>
-          <ActionButton
-            Element="button"
-            iconStart={{
-              icon: 'checkmark',
-            }}
-            name="accept"
-            onClick={onAccept}
-          >
-            Overwrite and begin
-          </ActionButton>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/**
  * Find the the element with a given `data-onboarding-id` attribute
  * and highlight it on mount, unhighlighting on unmount.
  */
 export function useOnboardingHighlight(elementId: string) {
   useEffect(() => {
     const elementToHighlight = document.querySelector(
-      `[data-${ONBOARDING_DATA_ATTRIBUTE}="${elementId}"`
+      `[data-${ONBOARDING_DATA_ATTRIBUTE}="${elementId}"]`
     )
     if (elementToHighlight === null) {
       console.error('Dropdown element not found')
@@ -546,9 +511,11 @@ export function useOnboardingHighlight(elementId: string) {
 /**
  * Utility hook to set the pane state on mount and unmount.
  */
+const NO_PANES: DefaultLayoutPaneID[] = []
+
 export function useOnboardingPanes(
-  onMount: DefaultLayoutPaneID[] | undefined = [],
-  onUnmount: DefaultLayoutPaneID[] | undefined = []
+  onMount: DefaultLayoutPaneID[] = NO_PANES,
+  onUnmount: DefaultLayoutPaneID[] = NO_PANES
 ) {
   const { layout } = useApp()
   useEffect(() => {
@@ -561,78 +528,4 @@ export function useOnboardingPanes(
         setOpenPanes(structuredClone(layout.get() || defaultLayout), onUnmount)
       )
   }, [onMount, onUnmount, layout])
-}
-
-export function isModelingCmdGroupReady(
-  state: SnapshotFrom<ActorRefFrom<typeof commandBarMachine>>
-) {
-  // Ensure that the modeling command group is available
-  if (
-    state.context.commands.some((command) => command.groupId === 'modeling')
-  ) {
-    return true
-  }
-
-  return false
-}
-
-/**
- * Utility onboarding hook to wait for the engine connection to be established
- */
-export function useOnModelingCmdGroupReadyOnce(
-  callback: () => void,
-  deps: React.DependencyList
-) {
-  const { commands } = useApp()
-  const [isReadyOnce, setReadyOnce] = useState(false)
-
-  // Set up a subscription to the command bar actor's
-  // modeling command group
-  useEffect(() => {
-    const isReadyNow = isModelingCmdGroupReady(commands.actor.getSnapshot())
-    if (isReadyNow) {
-      setReadyOnce(true)
-    } else {
-      const subscription = commands.actor.subscribe((state) => {
-        if (isModelingCmdGroupReady(state)) {
-          setReadyOnce(true)
-        }
-      })
-      return () => subscription.unsubscribe()
-    }
-  }, [commands.actor])
-
-  // Fire the callback when the modeling command group is ready
-  useEffect(() => {
-    if (isReadyOnce) {
-      callback()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [isReadyOnce, callback, ...deps])
-}
-
-/**
- * If your onboarding step opens the command palette it will mess with keyboard focus.
- * To side-step this, use this hook to override a form submission to advance the onboarding.
- */
-export function useAdvanceOnboardingOnFormSubmit(
-  currentSlug?: OnboardingPath,
-  platform: undefined | keyof typeof onboardingPaths = 'desktop'
-) {
-  const [_prev, goToNext] = useOnboardingClicks(currentSlug, platform)
-
-  useEffect(() => {
-    // Override form submission events so the command palette can't be submitted
-    const formSubmitListener = (e: SubmitEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      e.stopImmediatePropagation()
-      goToNext()
-    }
-    window.addEventListener('submit', formSubmitListener)
-    // Remove the listener when we leave
-    return () => {
-      window.removeEventListener('submit', formSubmitListener)
-    }
-  }, [goToNext])
 }

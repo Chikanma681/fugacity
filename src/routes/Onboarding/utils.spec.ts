@@ -11,17 +11,17 @@ describe('Onboarding utility functions', () => {
   describe('useAdjacentOnboardingSteps', () => {
     it('Desktop beginning', () => {
       const stepResults = useAdjacentOnboardingSteps('/desktop', 'desktop')
-      const expected: OnboardingStatus[] = ['dismissed', '/desktop/scene']
+      const expected: OnboardingStatus[] = ['dismissed', '/desktop/flowsheet']
       expect(stepResults).toEqual(expected)
     })
     it('Desktop middle', () => {
       const stepResults = useAdjacentOnboardingSteps(
-        '/desktop/other-panes',
+        '/desktop/connect',
         'desktop'
       )
       const expected: OnboardingStatus[] = [
-        '/desktop/project-pane',
-        '/desktop/prompt-to-edit',
+        '/desktop/heater',
+        '/desktop/specify',
       ]
       expect(stepResults).toEqual(expected)
     })
@@ -30,7 +30,7 @@ describe('Onboarding utility functions', () => {
         '/desktop/conclusion',
         'desktop'
       )
-      const expected: OnboardingStatus[] = ['/desktop/exports', 'completed']
+      const expected: OnboardingStatus[] = ['/desktop/gibbs', 'completed']
       expect(stepResults).toEqual(expected)
     })
     it('Errors gracefully', () => {

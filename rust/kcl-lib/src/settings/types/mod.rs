@@ -479,48 +479,55 @@ pub enum OnboardingStatus {
     Dismissed,
 
     // Desktop Routes
-    #[serde(rename = "/desktop")]
+    /// Aliases restart users who were part-way through the old Zoo tour.
+    #[serde(
+        rename = "/desktop",
+        alias = "/desktop/scene",
+        alias = "/desktop/toolbar",
+        alias = "/desktop/text-to-cad",
+        alias = "/desktop/text-to-cad-prompt",
+        alias = "/desktop/feature-tree-pane",
+        alias = "/desktop/code-pane",
+        alias = "/desktop/project-pane",
+        alias = "/desktop/other-panes",
+        alias = "/desktop/prompt-to-edit",
+        alias = "/desktop/prompt-to-edit-prompt",
+        alias = "/desktop/prompt-to-edit-result",
+        alias = "/desktop/imports",
+        alias = "/desktop/exports"
+    )]
     #[display("/desktop")]
     DesktopWelcome,
-    #[serde(rename = "/desktop/scene")]
-    #[display("/desktop/scene")]
-    DesktopScene,
-    #[serde(rename = "/desktop/toolbar")]
-    #[display("/desktop/toolbar")]
-    DesktopToolbar,
-    #[serde(rename = "/desktop/text-to-cad")]
-    #[display("/desktop/text-to-cad")]
-    DesktopTextToCadWelcome,
-    #[serde(rename = "/desktop/text-to-cad-prompt")]
-    #[display("/desktop/text-to-cad-prompt")]
-    DesktopTextToCadPrompt,
-    #[serde(rename = "/desktop/feature-tree-pane")]
-    #[display("/desktop/feature-tree-pane")]
-    DesktopFeatureTreePane,
-    #[serde(rename = "/desktop/code-pane")]
-    #[display("/desktop/code-pane")]
-    DesktopCodePane,
-    #[serde(rename = "/desktop/project-pane")]
-    #[display("/desktop/project-pane")]
-    DesktopProjectFilesPane,
-    #[serde(rename = "/desktop/other-panes")]
-    #[display("/desktop/other-panes")]
-    DesktopOtherPanes,
-    #[serde(rename = "/desktop/prompt-to-edit")]
-    #[display("/desktop/prompt-to-edit")]
-    DesktopPromptToEditWelcome,
-    #[serde(rename = "/desktop/prompt-to-edit-prompt")]
-    #[display("/desktop/prompt-to-edit-prompt")]
-    DesktopPromptToEditPrompt,
-    #[serde(rename = "/desktop/prompt-to-edit-result")]
-    #[display("/desktop/prompt-to-edit-result")]
-    DesktopPromptToEditResult,
-    #[serde(rename = "/desktop/imports")]
-    #[display("/desktop/imports")]
-    DesktopImports,
-    #[serde(rename = "/desktop/exports")]
-    #[display("/desktop/exports")]
-    DesktopExports,
+    #[serde(rename = "/desktop/flowsheet")]
+    #[display("/desktop/flowsheet")]
+    DesktopFlowsheet,
+    #[serde(rename = "/desktop/property-package")]
+    #[display("/desktop/property-package")]
+    DesktopPropertyPackage,
+    #[serde(rename = "/desktop/compounds")]
+    #[display("/desktop/compounds")]
+    DesktopCompounds,
+    #[serde(rename = "/desktop/feed-stream")]
+    #[display("/desktop/feed-stream")]
+    DesktopFeedStream,
+    #[serde(rename = "/desktop/heater")]
+    #[display("/desktop/heater")]
+    DesktopHeater,
+    #[serde(rename = "/desktop/connect")]
+    #[display("/desktop/connect")]
+    DesktopConnect,
+    #[serde(rename = "/desktop/specify")]
+    #[display("/desktop/specify")]
+    DesktopSpecify,
+    #[serde(rename = "/desktop/run")]
+    #[display("/desktop/run")]
+    DesktopRun,
+    #[serde(rename = "/desktop/results")]
+    #[display("/desktop/results")]
+    DesktopResults,
+    #[serde(rename = "/desktop/gibbs")]
+    #[display("/desktop/gibbs")]
+    DesktopGibbs,
     #[serde(rename = "/desktop/conclusion")]
     #[display("/desktop/conclusion")]
     DesktopConclusion,
