@@ -24,6 +24,7 @@
     "rust/kcl-language-server"
   ],
   "dependencies": {
+    "@workos-inc/node": "^12.3.0",
     "@workos/authkit-electron": "^0.1.2",
     "better-queue": "^3.8.12",
     "better-sqlite3": "^13.0.3",
@@ -171,7 +172,6 @@
     "@vitejs/plugin-react": "^4.4.1",
     "@vitest/web-worker": "^3.1.2",
     "@workos-inc/authkit-react": "^0.16.3",
-    "@workos-inc/node": "^12.3.0",
     "@xstate/cli": "^0.5.17",
     "@xstate/react": "^4.1.1",
     "ai": "^7.0.159",
