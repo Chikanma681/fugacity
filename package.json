@@ -15,7 +15,8 @@
     "@electron/rebuild": {
       ".": "4.0.3",
       "yargs": "17.7.2"
-    }
+    },
+    "node-gyp": "^13.1.0"
   },
   "workspaces": [
     "packages/codemirror-lang-kcl",
