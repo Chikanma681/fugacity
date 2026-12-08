@@ -368,7 +368,7 @@ export const GibbsConversationInput = (props: GibbsConversationInputProps) => {
                 >
                   <CustomIcon name="close" className="w-7 h-7" />{' '}
                   <span>Something went wrong</span>
-                </div>
+                   </div>
                 <button onClick={props.onRetry}>Retry</button>
               </div>
             )}
@@ -423,6 +423,7 @@ const PENDING_RESPONSE: UIMessage = {
   role: 'assistant',
   parts: [],
 }
+
 
 export const GibbsConversation = (props: GibbsConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)

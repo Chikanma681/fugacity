@@ -99,3 +99,7 @@ venv
 .env.local
 .env.local.bak
 .env.ai-made
+.env.signing
+*.p8
+*.p12
+*.cer

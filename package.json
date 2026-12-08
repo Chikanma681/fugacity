@@ -80,6 +80,7 @@
     "tronb:clean": "node -e \"require('fs').rmSync('.vite', { recursive: true, force: true })\"",
     "tronb:package:dev": "npm run tronb:clean && npm run tronb:vite:dev && electron-builder --config electron-builder.yml",
     "tronb:package:prod": "npm run tronb:clean && npm run tronb:vite:prod && electron-builder --config electron-builder.yml --publish always",
+    "tronb:package:mac": "npm run tronb:clean && npm run tronb:vite:prod && electron-builder --config electron-builder.yml --mac --publish never",
     "test-setup": "npm install && npm run build:wasm",
     "test": "vitest --mode=development",
     "test:unit": "vitest run --mode=development --project=unit --sequence.shuffle",
