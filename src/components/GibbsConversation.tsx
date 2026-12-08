@@ -57,7 +57,11 @@ const GIBBS_MODE_META = Object.freeze({
   },
 } as const)
 
-const GIBBS_MODES: Readonly<GibbsMode[]> = Object.freeze(['fast', 'thoughtful'])
+// Fast mode is disabled because its model was shut down. Add 'fast' back once it has a replacement model.
+const GIBBS_MODES: Readonly<GibbsMode[]> = Object.freeze([
+  // 'fast',
+  'thoughtful',
+])
 
 export interface GibbsModesProps {
   onClick: (mode: GibbsMode) => void

@@ -178,7 +178,8 @@ export function createSettings() {
        */
       gibbsMode: new Setting<GibbsMode>({
         defaultValue: DEFAULT_GIBBS_MODE,
-        validate: (v) => v === 'fast' || v === 'thoughtful',
+        // Fast mode is disabled until its model is replaced: validate: (v) => v === 'fast' || v === 'thoughtful',
+        validate: (v) => v === 'thoughtful',
         hideOnPlatform: 'both', // this setting is managed by the Gibbs pane
       }),
       /**

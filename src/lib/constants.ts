@@ -313,7 +313,8 @@ export const PENDING_COMMAND_TIMEOUT = 60_000
 /** Timeout in MS to save layout */
 export const LAYOUT_SAVE_THROTTLE = 500
 
-export const DEFAULT_GIBBS_MODE: GibbsMode = 'fast'
+// Was 'fast'. Fast mode is disabled until its model is replaced, see GIBBS_MODES in GibbsConversation.tsx.
+export const DEFAULT_GIBBS_MODE: GibbsMode = 'thoughtful'
 
 // Default backface color
 export const DEFAULT_BACKFACE_COLOR = '#00D5FF'

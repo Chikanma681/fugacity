@@ -147,7 +147,9 @@ export function projectConfigurationToSettingsPayload(
         configuration?.settings?.app?.show_port_legend ?? undefined,
       gibbsMode: (() => {
         const v = configuration?.settings?.app?.zookeeper_mode
-        return v === 'fast' || v === 'thoughtful' ? v : undefined
+        // A saved 'fast' falls back to the default while fast mode is disabled.
+        // return v === 'fast' || v === 'thoughtful' ? v : undefined
+        return v === 'thoughtful' ? v : undefined
       })(),
     },
     commandBar: {
